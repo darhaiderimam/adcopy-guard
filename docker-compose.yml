@@ -1,11 +1,9 @@
 services:
-  app:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
+  web:
+    build: .
     ports:
       - "8096:8096"
-    volumes:
-      - ./app:/app/app
-      - ./config:/app/config
+    environment:
+      - NODE_ENV=production
+      - PORT=8096
     restart: unless-stopped
