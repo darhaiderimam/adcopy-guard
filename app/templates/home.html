@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AdCopy Guard — Meta, Google, and TikTok ad copy QA</title>
+    <meta name="description" content="Deterministic ad copy QA for Meta, Google, and TikTok. Character limits, CTA allow-list, banned claims, caps, emoji, and spam flags. PASS, FIX, or BLOCK.">
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ink: #1a2421;
+            --muted: #5a6b64;
+            --paper: #f3f6f4;
+            --panel: #ffffff;
+            --line: #d5e0db;
+            --accent: #0d7a5f;
+            --accent-deep: #085c47;
+            --pass: #0d7a5f;
+            --fix: #b06a00;
+            --block: #b42318;
+            --glow: rgba(13, 122, 95, 0.12);
+            --radius: 14px;
+            --font: "DM Sans", system-ui, sans-serif;
+            --display: "Fraunces", Georgia, serif;
+        }
+
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: var(--font);
+            color: var(--ink);
+            background:
+                radial-gradient(ellipse 80% 50% at 10% -10%, #c8e8dc 0%, transparent 55%),
+                radial-gradient(ellipse 60% 40% at 100% 0%, #dde8e3 0%, transparent 50%),
+                linear-gradient(180deg, #eef4f1 0%, var(--paper) 40%, #e8efeb 100%);
+            min-height: 100vh;
+        }
+
+        .wrap {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 2.5rem 1.25rem 4rem;
+        }
+
+        header.hero { margin-bottom: 1.75rem; }
+
+        .eyebrow {
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: var(--accent);
+            margin: 0 0 0.45rem;
+        }
+
+        .brand {
+            font-family: var(--display);
+            font-size: clamp(2.4rem, 6vw, 3.4rem);
+            font-weight: 700;
+            letter-spacing: -0.03em;
+            line-height: 1.05;
+            color: var(--accent-deep);
+            margin: 0 0 0.75rem;
+        }
+
+        .lead {
+            font-size: 1.05rem;
+            color: var(--muted);
+            max-width: 38rem;
+            line-height: 1.55;
+            margin: 0;
+        }
+
+        .scale {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin: 1.1rem 0 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .scale li {
+            font-size: 0.82rem;
+            color: var(--muted);
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            padding: 0.35rem 0.75rem;
+        }
+
+        .scale strong { font-weight: 700; }
+        .scale .pass { color: var(--pass); }
+        .scale .fix { color: var(--fix); }
+        .scale .block { color: var(--block); }
+
+        form.check {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-top: 3px solid var(--accent);
+            border-radius: var(--radius);
+            padding: 1.5rem;
+            box-shadow: 0 18px 40px -28px rgba(26, 36, 33, 0.35);
+            display: grid;
+            gap: 1rem;
+        }
+
+        .row {
+            display: grid;
+            gap: 1rem;
+            grid-template-columns: 1fr 1fr;
+        }
+
+        @media (max-width: 640px) {
+            .row { grid-template-columns: 1fr; }
+        }
+
+        .field { display: grid; gap: 0.35rem; }
+
+        label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            color: var(--muted);
+            text-transform: uppercase;
+        }
+
+        .label-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 0.75rem;
+            align-items: baseline;
+        }
+
+        .req {
+            font-size: 0.68rem;
+            letter-spacing: 0.06em;
+            color: var(--accent);
+        }
+
+        input[type="text"], select, textarea {
+            font: inherit;
+            color: var(--ink);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 0.7rem 0.85rem;
+            background: #fafcfb;
+            width: 100%;
+        }
+
+        textarea {
+            min-height: 140px;
+            resize: vertical;
+            line-height: 1.45;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            outline: 2px solid var(--glow);
+            border-color: var(--accent);
+        }
+
+        .field-hint {
+            margin: 0;
+            font-size: 0.8rem;
+            color: var(--muted);
+            font-weight: 500;
+        }
+
+        .field-hint.over-soft { color: var(--fix); }
+        .field-hint.over-hard { color: var(--block); }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            align-items: center;
+            margin-top: 0.25rem;
+        }
+
+        button {
+            font: inherit;
+            font-weight: 600;
+            border: none;
+            border-radius: 10px;
+            padding: 0.75rem 1.25rem;
+            background: var(--accent);
+            color: #fff;
+            cursor: pointer;
+        }
+
+        button:hover { background: var(--accent-deep); }
+
+        button.ghost {
+            background: transparent;
+            color: var(--accent-deep);
+            border: 1px solid var(--line);
+        }
+
+        button.ghost:hover { background: var(--glow); }
+
+        .hint {
+            font-size: 0.85rem;
+            color: var(--muted);
+        }
+
+        code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.86em;
+        }
+
+        .result {
+            margin-top: 1.5rem;
+            border-radius: var(--radius);
+            border: 1px solid var(--line);
+            background: var(--panel);
+            overflow: hidden;
+            animation: rise 0.45s ease-out;
+        }
+
+        @keyframes rise {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .verdict-bar {
+            padding: 1.1rem 1.4rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem 1.25rem;
+            align-items: baseline;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .verdict-bar.pass { background: linear-gradient(90deg, #e6f5ef, #fff); }
+        .verdict-bar.fix { background: linear-gradient(90deg, #fff4e0, #fff); }
+        .verdict-bar.block { background: linear-gradient(90deg, #fdecea, #fff); }
+
+        .verdict-label {
+            font-family: var(--display);
+            font-size: 1.6rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+        }
+
+        .pass .verdict-label { color: var(--pass); }
+        .fix .verdict-label { color: var(--fix); }
+        .block .verdict-label { color: var(--block); }
+
+        .meta {
+            font-size: 0.9rem;
+            color: var(--muted);
+        }
+
+        .findings {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .findings li {
+            padding: 0.95rem 1.4rem;
+            border-bottom: 1px solid var(--line);
+            display: grid;
+            gap: 0.25rem;
+        }
+
+        .findings li:last-child { border-bottom: none; }
+
+        .sev {
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+        }
+
+        .sev.error { color: var(--block); }
+        .sev.warning { color: var(--fix); }
+        .sev.info { color: var(--accent); }
+
+        .msg { line-height: 1.45; }
+
+        .rule-tag {
+            font-size: 0.75rem;
+            color: var(--muted);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+
+        footer.site {
+            margin-top: 2.5rem;
+            font-size: 0.85rem;
+            color: var(--muted);
+        }
+
+        footer.site a { color: var(--accent-deep); }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <header class="hero">
+            <p class="eyebrow">HYDAR · darhaiderimam</p>
+            <h1 class="brand">AdCopy Guard</h1>
+            <p class="lead">Deterministic ad copy QA for Meta, Google, and TikTok. Check character limits, the CTA allow-list, and banned claims before you paste into Ads Manager.</p>
+            <ul class="scale">
+                <li><strong class="pass">PASS</strong> ready to paste</li>
+                <li><strong class="fix">FIX</strong> warnings to clean up</li>
+                <li><strong class="block">BLOCK</strong> errors that should not ship</li>
+            </ul>
+        </header>
+
+        {% set required = rules.required_fields.get(form.platform, []) %}
+        <form class="check" method="post" action="/">
+            <div class="row">
+                <div class="field">
+                    <label for="platform">Platform</label>
+                    <select name="platform" id="platform">
+                        <option value="meta" {% if form.platform == 'meta' %}selected{% endif %}>Meta</option>
+                        <option value="google" {% if form.platform == 'google' %}selected{% endif %}>Google</option>
+                        <option value="tiktok" {% if form.platform == 'tiktok' %}selected{% endif %}>TikTok</option>
+                    </select>
+                    <p class="field-hint" id="hint-platform">Feed, RSA, and in-feed limits from the rules file.</p>
+                </div>
+                <div class="field">
+                    <label for="cta">
+                        <span class="label-row">CTA <span class="req" data-req="cta">{% if 'cta' in required %}Required{% else %}Optional{% endif %}</span></span>
+                    </label>
+                    <input type="text" name="cta" id="cta" list="cta-options" value="{{ form.cta }}" placeholder="Learn More">
+                    <datalist id="cta-options"></datalist>
+                    <p class="field-hint" id="hint-cta">Matched against the platform allow-list, case-insensitive.</p>
+                </div>
+            </div>
+
+            <div class="field">
+                <label for="primary_text">
+                    <span class="label-row">Primary text <span class="req" data-req="primary_text">{% if 'primary_text' in required %}Required{% else %}Optional{% endif %}</span></span>
+                </label>
+                <textarea name="primary_text" id="primary_text" placeholder="Spring jackets are back. Free shipping on orders over $50 this week.">{{ form.primary_text }}</textarea>
+                <p class="field-hint" id="hint-primary_text"></p>
+            </div>
+
+            <div class="row">
+                <div class="field">
+                    <label for="headline">
+                        <span class="label-row">Headline <span class="req" data-req="headline">{% if 'headline' in required %}Required{% else %}Optional{% endif %}</span></span>
+                    </label>
+                    <input type="text" name="headline" id="headline" value="{{ form.headline }}" placeholder="New spring styles">
+                    <p class="field-hint" id="hint-headline"></p>
+                </div>
+                <div class="field">
+                    <label for="description">
+                        <span class="label-row">Description <span class="req" data-req="description">{% if 'description' in required %}Required{% else %}Optional{% endif %}</span></span>
+                    </label>
+                    <input type="text" name="description" id="description" value="{{ form.description }}" placeholder="Shop the edit">
+                    <p class="field-hint" id="hint-description"></p>
+                </div>
+            </div>
+
+            <div class="actions">
+                <button type="submit">Check ad copy</button>
+                {% if examples.meta_pass is defined %}
+                    <button type="button" class="ghost" id="load-pass">Load passing sample</button>
+                {% endif %}
+                {% if examples.meta_block is defined %}
+                    <button type="button" class="ghost" id="load-block">Load blocked sample</button>
+                {% endif %}
+                <span class="hint"><code>POST /api/check</code> · <a href="/docs">OpenAPI</a></span>
+            </div>
+        </form>
+
+        {% if result %}
+            {% set verdict_class = result.verdict|lower %}
+            <section class="result" aria-live="polite">
+                <div class="verdict-bar {{ verdict_class }}">
+                    <span class="verdict-label">{{ result.verdict }}</span>
+                    <span class="meta">
+                        {{ result.platform }} ·
+                        {{ result.summary.errors }} errors ·
+                        {{ result.summary.warnings }} warnings ·
+                        {{ result.summary.info }} info
+                        {% if result.meta.counts %}
+                            · primary {{ result.meta.counts.primary_text }}
+                            · headline {{ result.meta.counts.headline }}
+                            · description {{ result.meta.counts.description }}
+                        {% endif %}
+                    </span>
+                </div>
+                {% if not result.findings %}
+                    <ul class="findings">
+                        <li><span class="msg">No issues found. Safe to paste into Ads Manager.</span></li>
+                    </ul>
+                {% else %}
+                    <ul class="findings">
+                        {% for finding in result.findings %}
+                            <li>
+                                <span class="sev {{ finding.severity }}">{{ finding.severity }}</span>
+                                <span class="msg">{{ finding.message }}</span>
+                                <span class="rule-tag">{{ finding.rule }}{% if finding.field %} · {{ finding.field }}{% endif %}</span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </section>
+        {% endif %}
+
+        <footer class="site">
+            <p>AdCopy Guard · <a href="/docs">OpenAPI</a> · <a href="https://github.com/darhaiderimam/adcopy-guard">GitHub</a> · <a href="https://hydar.co/">HYDAR</a></p>
+        </footer>
+    </div>
+    <script id="rules-data" type="application/json">{{ rules_json | safe }}</script>
+    <script id="examples-data" type="application/json">{{ examples_json | safe }}</script>
+    <script>
+        (function () {
+            const RULES = JSON.parse(document.getElementById('rules-data').textContent);
+            const EXAMPLES = JSON.parse(document.getElementById('examples-data').textContent);
+            const platformEl = document.getElementById('platform');
+            const fields = ['primary_text', 'headline', 'description'];
+
+            function codePoints(value) {
+                return Array.from(value).length;
+            }
+
+            function fillCtas(platform) {
+                const list = document.getElementById('cta-options');
+                list.replaceChildren();
+                const seen = new Set();
+                (RULES.ctas[platform] || []).forEach(function (label) {
+                    const key = String(label).toLowerCase();
+                    if (seen.has(key)) return;
+                    seen.add(key);
+                    const option = document.createElement('option');
+                    option.value = label;
+                    list.appendChild(option);
+                });
+            }
+
+            function sync() {
+                const platform = platformEl.value;
+                const limits = RULES.limits[platform] || {};
+                const required = new Set(RULES.required_fields[platform] || []);
+                fillCtas(platform);
+                document.querySelectorAll('[data-req]').forEach(function (node) {
+                    const field = node.getAttribute('data-req');
+                    node.textContent = required.has(field) ? 'Required' : 'Optional';
+                });
+                fields.forEach(function (field) {
+                    const input = document.getElementById(field);
+                    const hint = document.getElementById('hint-' + field);
+                    const spec = limits[field];
+                    const count = codePoints(input.value);
+                    hint.classList.remove('over-soft', 'over-hard');
+                    if (!spec) {
+                        hint.textContent = count
+                            ? count + ' characters · no limit on this platform'
+                            : 'No character limit on this platform';
+                        return;
+                    }
+                    hint.textContent = count + ' characters · soft ' + spec.soft + ' · hard ' + spec.hard;
+                    if (count > spec.hard) hint.classList.add('over-hard');
+                    else if (count > spec.soft) hint.classList.add('over-soft');
+                });
+            }
+
+            function applySample(sample) {
+                if (!sample) return;
+                platformEl.value = sample.platform || 'meta';
+                ['primary_text', 'headline', 'description', 'cta'].forEach(function (field) {
+                    document.getElementById(field).value = sample[field] || '';
+                });
+                sync();
+            }
+
+            const passButton = document.getElementById('load-pass');
+            const blockButton = document.getElementById('load-block');
+            if (passButton) passButton.addEventListener('click', function () { applySample(EXAMPLES.meta_pass); });
+            if (blockButton) blockButton.addEventListener('click', function () { applySample(EXAMPLES.meta_block); });
+            platformEl.addEventListener('change', sync);
+            fields.forEach(function (field) {
+                document.getElementById(field).addEventListener('input', sync);
+            });
+            sync();
+        })();
+    </script>
+</body>
+</html>

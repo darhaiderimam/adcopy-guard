@@ -1,0 +1,7 @@
+*.php linguist-detectable=false
+*.php linguist-vendored
+vendor/** linguist-vendored
+composer.lock linguist-generated
+.next/** linguist-vendored
+node_modules/** linguist-vendored
+*.lock linguist-generated
